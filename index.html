@@ -11,7 +11,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.58.0">
+  <meta name="app-version" content="1.59.0">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
@@ -5268,7 +5268,7 @@
     function setWxCity(name) {
       var c = _wxCfg(); c.city = name; _storeWxCfg(c);
       /* بيانات المدينة السابقة لم تعد صالحة */
-      _umlujFull = null; _umlujFullAt = 0; _wxCur = null; _umlujWxLast = 0;
+      _umlujFull = null; _umlujFullAt = 0; _wxCur = null; _umlujWxLast = 0; _umlujOpenDay = '';
       _renderWxIndicator();
       _fetchUmlujFull();
       if (typeof _pushWxNativeCfg === 'function') _pushWxNativeCfg();   /* الودجت يتبع المدينة */
@@ -5344,6 +5344,86 @@
         });
     }
 
+    /* ══ التوقعات بالساعة لليوم المختار (1.59.0): النقر على يوم يفتح ساعاته تحته — تُجلب عند أول فتح
+       (start_date = end_date، للأيام الماضية قياسات) وتُحفظ 30 دقيقة لكل مدينة ويوم ══ */
+    var _umlujOpenDay = '', _umlujHr = {};
+    function _wxHrUrl(iso) {
+      var ct = _wxCity();
+      return 'https://api.open-meteo.com/v1/forecast?latitude=' + ct.lat + '&longitude=' + ct.lon
+        + '&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,wind_speed_10m,'
+        + 'precipitation_probability,precipitation,cloud_cover,weathercode'
+        + '&start_date=' + iso + '&end_date=' + iso + '&timezone=Asia%2FRiyadh';
+    }
+    function _umlujToggleDay(iso) {
+      _umlujOpenDay = _umlujOpenDay === iso ? '' : iso;
+      if (_umlujOpenDay) _umlujFetchHr(iso, false);
+      _renderUmluj();
+    }
+    function _umlujFetchHr(iso, force) {
+      var key = _wxCity().name + '|' + iso, c = _umlujHr[key];
+      if (!force && c && (c.loading || (c.data && Date.now() - c.at < 30 * 60e3))) return;
+      _umlujHr[key] = { loading: true, at: 0, data: (c && c.data) || null, err: '' };
+      fetch(_wxHrUrl(iso), { cache: 'no-store' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (j) {
+          if (!j || !j.hourly || !Array.isArray(j.hourly.time)) throw new Error('بيانات ناقصة');
+          _umlujHr[key] = { loading: false, at: Date.now(), data: j.hourly, err: '' };
+          if (_umlujOvOpen()) _renderUmluj();
+        })
+        .catch(function (e) {
+          _umlujHr[key] = { loading: false, at: 0, data: null, err: String((e && e.message) || e) };
+          if (_umlujOvOpen()) _renderUmluj();
+        });
+    }
+    /* ساعات يوم من رد hourly: [{hh, v: قيمة كل متغير}] */
+    function _umlujHourRows(h, iso) {
+      var out = [];
+      (h.time || []).forEach(function (t, i) {
+        if (String(t).slice(0, 10) !== iso) return;
+        var g = function (k) { var a = h[k]; return (a && a[i] !== null && a[i] !== undefined && !isNaN(a[i])) ? a[i] : null; };
+        out.push({ hh: String(t).slice(11, 13), ap: g('apparent_temperature'), dw: g('dew_point_2m'), t: g('temperature_2m'),
+          rh: g('relative_humidity_2m'), w: g('wind_speed_10m'), pp: g('precipitation_probability'), mm: g('precipitation'),
+          cc: g('cloud_cover'), wc: g('weathercode') });
+      });
+      return out;
+    }
+    function UmlujHourly({ iso }) {
+      var c = _umlujHr[_wxCity().name + '|' + iso];
+      var box = 'margin:2px 0 10px;padding:8px;border-radius:12px;background:rgba(var(--ov),0.05);border:1px solid rgba(var(--ov),0.10);';
+      if (!c || (c.loading && !c.data)) return html`<div style=${box + 'color:var(--text-m);font-size:12px;'}>…جارٍ جلب التوقعات بالساعة</div>`;
+      if (!c.data) return html`<div style=${box + 'color:var(--text-m);font-size:12px;'}>تعذّر جلب التوقعات بالساعة (${c.err})
+        <button onClick=${function (e) { e.stopPropagation(); _umlujFetchHr(iso, true); _renderUmluj(); }}
+          style="margin-right:8px;background:var(--grad);color:#fff;border:none;border-radius:8px;padding:4px 12px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">🔄 إعادة المحاولة</button></div>`;
+      var rows = _umlujHourRows(c.data, iso);
+      if (!rows.length) return html`<div style=${box + 'color:var(--text-m);font-size:12px;'}>لا توقعات بالساعة لهذا اليوم</div>`;
+      var nowIso = new Date(Date.now() + 3 * 3600e3).toISOString(), today = nowIso.slice(0, 10), curH = nowIso.slice(11, 13);
+      var rnd = function (v) { return v === null ? '—' : Math.round(v); };
+      return html`<div style=${box} onClick=${function (e) { e.stopPropagation(); }}>
+        <div style="font-size:12px;font-weight:700;color:var(--text-m);margin-bottom:6px;">🕐 بالساعة — ${_umlujFmtDate(iso)}</div>
+        <table style="width:100%;border-collapse:collapse;font-size:11.5px;text-align:center;">
+          <thead><tr style="color:var(--text-m);font-size:10.5px;">
+            <th style="padding:4px;">الساعة</th><th style="padding:4px;">🌡️ المحسوسة</th><th style="padding:4px;">💧 الندى</th>
+            <th style="padding:4px;">الحرارة</th><th style="padding:4px;">💦</th><th style="padding:4px;">🍃</th>
+            <th style="padding:4px;">🌧️ احتمال · ملم</th><th style="padding:4px;">☁️</th>
+          </tr></thead>
+          <tbody>${rows.map(function (r) {
+            var past = iso < today || (iso === today && r.hh < curH), cur = iso === today && r.hh === curH;
+            var st = 'border-top:1px solid rgba(var(--ov),0.07);color:var(--tw);' + (past ? 'opacity:.45;' : '')
+              + (cur ? 'background:rgba(var(--ov),0.12);font-weight:700;' : '');
+            var rain = r.pp !== null ? r.pp + '%' : '—';
+            if (r.mm !== null && r.mm >= 0.1) rain += ' · ' + r.mm.toFixed(1);
+            return html`<tr key=${r.hh} style=${st}>
+              <td style="padding:3px 4px;white-space:nowrap;">${_umlujWmoIcon(r.wc)} ${r.hh}:00</td>
+              <td style="padding:3px 4px;">${rnd(r.ap)}°</td><td style="padding:3px 4px;">${rnd(r.dw)}°</td>
+              <td style="padding:3px 4px;">${rnd(r.t)}°</td><td style="padding:3px 4px;">${rnd(r.rh)}%</td>
+              <td style="padding:3px 4px;">${rnd(r.w)}</td><td style="padding:3px 4px;">${rain}</td>
+              <td style="padding:3px 4px;">${rnd(r.cc)}%</td>
+            </tr>`;
+          })}</tbody>
+        </table>
+      </div>`;
+    }
+
     function UmlujBody() {
       var cur = _umlujFull.current || {};
       var d = _umlujFull.daily;
@@ -5355,9 +5435,10 @@
         var rowStyle = 'border-top:1px solid rgba(var(--ov),0.08);color:var(--tw);'
           + (isPast ? 'opacity:.55;' : '')
           + (isToday ? 'background:rgba(var(--ov),0.10);font-weight:700;' : '');
-        var mm = g('precipitation_sum', i);
-        return html`<tr style=${rowStyle}>
-          <td style="padding:5px 4px;text-align:right;white-space:nowrap;">${_umlujWmoIcon(g('weathercode', i))} ${isToday ? 'اليوم' : _umlujFmtDate(iso)}</td>
+        var mm = g('precipitation_sum', i), open = _umlujOpenDay === iso;
+        return html`<tr style=${rowStyle + 'cursor:pointer;' + (open ? 'background:rgba(var(--ov),0.14);' : '')}
+            onClick=${function () { _umlujToggleDay(iso); }} title="اضغط لعرض التوقعات بالساعة">
+          <td style="padding:5px 4px;text-align:right;white-space:nowrap;">${_umlujWmoIcon(g('weathercode', i))} ${isToday ? 'اليوم' : _umlujFmtDate(iso)}<span style="opacity:.6;font-size:10px;"> ${open ? '▴' : '▾'}</span></td>
           <td style="padding:5px 4px;">${rnd(g('apparent_temperature_max', i))} / ${rnd(g('apparent_temperature_min', i))}</td>
           <td style="padding:5px 4px;">${(g('dew_point_2m_max', i) !== null || g('dew_point_2m_min', i) !== null)
             ? rnd(g('dew_point_2m_max', i)) + ' / ' + rnd(g('dew_point_2m_min', i))
@@ -5367,7 +5448,7 @@
           <td style="padding:5px 4px;">${rnd(g('wind_speed_10m_max', i))}</td>
           <td style="padding:5px 4px;">${(mm !== null && mm >= 0.1) ? mm.toFixed(1) : '—'}</td>
           <td style="padding:5px 4px;">${rnd(g('cloud_cover_mean', i))}%</td>
-        </tr>`;
+        </tr>${open ? html`<tr key=${iso + 'h'}><td colSpan="8" style="padding:0 2px;"><${UmlujHourly} iso=${iso}/></td></tr>` : null}`;
       });
       return html`
         <div style="background:rgba(var(--ov),0.07);border:1px solid rgba(var(--ov),0.12);border-radius:14px;padding:12px 14px;margin-bottom:12px;">
@@ -5395,7 +5476,7 @@
             <tbody>${rows}</tbody>
           </table>
         </div>
-        <div style="font-size:11px;color:var(--text-m);padding:10px 2px;">الأيام الباهتة = ماضية (قياسات/إعادة تحليل) · الرياح كم/س (أقصى اليوم) · <b>الندى في الجدول أعلى/أدنى اليوم، والرطوبة والغطاء متوسط اليوم كاملاً بليله</b> — لذا قد تختلف قيم سطر «اليوم» عن قيمة «الآن» اللحظية أعلاه · المصدر: Open-Meteo · آخر جلب: ${new Date(_umlujFullAt).toLocaleTimeString('ar-SA')}</div>`;
+        <div style="font-size:11px;color:var(--text-m);padding:10px 2px;"><b>اضغط أي يوم لتوقعاته بالساعة</b> · الأيام الباهتة = ماضية (قياسات/إعادة تحليل) · الرياح كم/س (أقصى اليوم) · <b>الندى في الجدول أعلى/أدنى اليوم، والرطوبة والغطاء متوسط اليوم كاملاً بليله</b> — لذا قد تختلف قيم سطر «اليوم» عن قيمة «الآن» اللحظية أعلاه · المصدر: Open-Meteo · آخر جلب: ${new Date(_umlujFullAt).toLocaleTimeString('ar-SA')}</div>`;
     }
     function _renderUmluj() {
       var body = document.getElementById('umluj-body');
@@ -10411,6 +10492,16 @@
   table.mini th{position:static;background:transparent}
   table.mini td.mname{text-align:right;font-weight:700;white-space:nowrap}
   table.mini td{direction:ltr}
+  /* التوقعات بالساعة لليوم المختار (1.59.0) */
+  .hday{margin:8px 10px 4px;border-top:1px dashed var(--line);padding-top:8px}
+  .hdtitle{font-weight:800;font-size:.8rem;color:var(--accent);margin:0 0 6px}
+  .hdscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table.htab td{min-width:58px;direction:rtl}   /* «ملم» العربية وسط أرقام: table.mini يجعلها ltr فتنقلب */
+  table.htab tr.past{opacity:.45}
+  table.htab tr.now td{background:var(--sub)}
+  table.htab tr.now td.mname{color:var(--accent)}
+  .hdretry{padding:4px 10px;font-size:.72rem}
+  .cmf.hcm{display:inline}
   /* أشرطة التوقيت الساعي */
   .hgrid{display:grid;grid-template-columns:70px 1fr;gap:4px 8px;align-items:center}
   .hname{font-size:.72rem;font-weight:700;text-align:left;white-space:nowrap}
@@ -10793,6 +10884,7 @@ async function fetchJSON(url, opt){
 const {h:vh, render:vrender} = preact;
 const html = htm.bind(vh);
 const useState = preactHooks.useState;
+const useEffect = preactHooks.useEffect;
 
 function Chip({name, ok, extra}){
   return html`<span class="chip">${name}: <span class=${ok?'st-ok':'st-bad'}>${ok?"✓":"✗"}</span>${extra?` ${extra}`:""}</span>`;
@@ -10884,6 +10976,72 @@ function HourlyGrid({hr}){
     })}
     <div class="hdetail" style="grid-column:1 / -1">${sel ? sel.text : "انقر أي خلية لعرض تفاصيلها"}</div>`;
 }
+/* ══ التوقعات بالساعة لليوم المختار (1.59.0) ══
+   النقر على تاريخ يفتح تحت تفاصيل النماذج ساعات ذلك اليوم لكل مدينة: احتمال الهطول والكمية والغطاء
+   السحابي والمحسوسة. تُجلب عند أول فتح لليوم (start_date = end_date) وتُحفظ 30 دقيقة — الشريط
+   الساعي أعلاه يغطي ثلاثة أيام فقط، وهذا يغطي أي يوم من الستة عشر */
+const urlHrDay = iso => "https://api.open-meteo.com/v1/forecast?latitude="+latStr()+"&longitude="+lonStr()
+  +"&hourly=precipitation_probability,precipitation,cloud_cover,apparent_temperature,cape"
+  +"&start_date="+iso+"&end_date="+iso+"&timezone="+encodeURIComponent(TZ);
+const _hrDayCache = new Map();
+function hrDayFetch(iso){
+  const key = iso+"|"+latStr()+"|"+lonStr(), c = _hrDayCache.get(key);
+  if(c && Date.now()-c.at < 30*60*1000) return c.p;
+  const p = fetchJSON(urlHrDay(iso)).then(asArr);
+  _hrDayCache.set(key, {at: Date.now(), p});
+  p.catch(()=>{ if(_hrDayCache.get(key) && _hrDayCache.get(key).p===p) _hrDayCache.delete(key); });
+  return p;
+}
+/* صفوف ساعات اليوم: [{hh, cells: [{p, mm, cc, ap, cape} | null لكل مدينة]}] — ما ليس من اليوم يُهمل */
+function hourRows(hr, iso){
+  const rows = [];
+  for(let h=0; h<24; h++){
+    const hh = String(h).padStart(2,"0"), key = iso+"T"+hh+":00";
+    const cells = LOCS.map((l,li)=>{
+      const H = hr && hr[li] ? hr[li].hourly : null;
+      const i = H && Array.isArray(H.time) ? H.time.indexOf(key) : -1;
+      if(i<0) return null;
+      const g = k => H[k] ? num(H[k][i]) : null;
+      return {p:g("precipitation_probability"), mm:g("precipitation"), cc:g("cloud_cover"), ap:g("apparent_temperature"), cape:g("cape")};
+    });
+    if(cells.some(Boolean)) rows.push({hh, cells});
+  }
+  return rows;
+}
+function DayHourly({iso}){
+  const [tick, setTick] = useState(0);
+  const [st, setSt] = useState(/** @type {any} */ ({hr:null, err:""}));
+  useEffect(()=>{
+    let live = true;
+    setSt({hr:null, err:""});
+    hrDayFetch(iso).then(hr=>{ if(live) setSt({hr, err:""}); },
+      e=>{ if(live) setSt({hr:null, err:(e && e.message) || String(e)}); });
+    return ()=>{ live = false; };
+  }, [iso, tick]);
+  if(st.err) return html`<div class="hday"><div class="hdtitle">🕐 التوقعات بالساعة</div>
+    <div class="note">تعذّر جلبها (${st.err}) <button class="hdretry" onClick=${()=>setTick(tick+1)}>إعادة المحاولة</button></div></div>`;
+  if(!st.hr) return html`<div class="hday"><div class="note">…جارٍ جلب التوقعات بالساعة</div></div>`;
+  const rows = hourRows(st.hr, iso);
+  if(!rows.length) return html`<div class="hday"><div class="note">لا توقعات بالساعة لهذا اليوم.</div></div>`;
+  const nowIso = new Date(Date.now()+TZ_OFFSET_H*3600e3).toISOString(), today = nowIso.slice(0,10), curH = nowIso.slice(11,13);
+  return html`<div class="hday">
+    <div class="hdtitle">🕐 التوقعات بالساعة — ${fmtDate(iso)}</div>
+    <div class="hdscroll"><table class="mini htab">
+      <thead><tr><th>الساعة</th>${LOCS.map(l=>html`<th>${l.short}</th>`)}</tr></thead>
+      <tbody>${rows.map(r=>{
+        const past = iso<today || (iso===today && r.hh<curH), cur = iso===today && r.hh===curH;
+        return html`<tr key=${r.hh} class=${(past?"past":"")+(cur?" now":"")}><td class="mname">${r.hh}:00</td>
+          ${r.cells.map(c=> c ? html`<td>
+            <span class=${"ep "+eClass(c.p)}>${c.p!==null ? c.p+"%" : "—"}${c.cape!==null && c.cape>=CAPE_ZAP && (c.p||0)>=20 ? " ⚡" : ""}</span>
+            <span class="mmc">${c.mm!==null && c.mm>=0.1 ? c.mm.toFixed(1)+"ملم · " : ""}<span class="cl">☁️${c.cc!==null ? Math.round(c.cc)+"%" : "—"}</span>${
+              c.ap!==null ? html`<span class="cmf hcm"> · <span class="fl">🌡️${Math.round(c.ap)}°</span></span>` : null}</span>
+          </td>` : html`<td>—</td>`)}</tr>`;
+      })}</tbody>
+    </table></div>
+    <div class="note">احتمال الهطول (⚡ قابلية رعدية) · الكمية إن وُجدت · الغطاء السحابي · المحسوسة — بتوقيت الرياض${iso===today ? " · الساعات الماضية باهتة" : ""}.</div>
+  </div>`;
+}
+
 function buildHourly(hr){
   const grid = document.getElementById("hgrid");
   if(!hr){ vrender(null, grid); document.getElementById("hourlyCard").style.display="none"; return; }
@@ -11000,7 +11158,8 @@ function _render(seq, omR, ensR, hrR, cmfR, metR){
         </td>`)}
       </tr>
       <tr class="detail" style=${open?"":"display:none"}>
-        <td colSpan=${1+LOCS.length}><${DetailTable} iso=${row.iso} i=${row.i} om=${om} met=${met} ens=${ens} hr=${hr} cmf=${cmf}/></td>
+        <td colSpan=${1+LOCS.length}><${DetailTable} iso=${row.iso} i=${row.i} om=${om} met=${met} ens=${ens} hr=${hr} cmf=${cmf}/>
+          ${open ? html`<${DayHourly} iso=${row.iso}/>` : null}</td>
       </tr>`;
   }
   vrender(html`${rowsData.map(r=>html`<${DayRow} key=${r.iso} row=${r}/>`)}`,
@@ -11078,7 +11237,7 @@ function renderHeader(){
     "🌦️ تطبيق الطقس — " + LOCS.length + (LOCS.length===1 ? " موقع" : " مواقع") + " في لوحة واحدة";
   document.getElementById("subLine").textContent =
     LOCS.map(l=>l.name).join(" · ")
-    + " — احتمالية جماعية من 133 عضو تنبؤ + إجماع 7 نماذج · توقيت الرياض · اضغط أي تاريخ لتفاصيل النماذج";
+    + " — احتمالية جماعية من 133 عضو تنبؤ + إجماع 7 نماذج · توقيت الرياض · اضغط أي تاريخ لتفاصيل النماذج والتوقعات بالساعة";
   document.getElementById("coordNote").textContent =
     "المواقع (الإحداثيات موثقة من OpenStreetMap والترميز الجغرافي): "
     + LOCS.map(l=>`${l.name} ${l.lat}، ${l.lon} (${l.elev})`).join(" · ") + ".";
