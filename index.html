@@ -11,7 +11,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.59.0">
+  <meta name="app-version" content="1.59.1">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
@@ -6353,6 +6353,29 @@
       _rnDebT = setTimeout(renderNotes, 150);
     }
 
+    /* 1.59.1: لوحة المفاتيح في أندرويد لا تصغّر نافذة WebView (أندرويد 15+ يرسم حتى الحواف) فيدفع النظام
+       الصفحة كلها للأعلى ليُظهر حقل البحث في الشريط السفلي — فتخرج النتائج (أعلى الصفحة) من الشاشة. هنا يُضبط
+       ارتفاع التطبيق على الجزء الظاهر (visualViewport) ما دامت اللوحة مفتوحة، فيبقى الشريط فوقها والنتائج فوقه،
+       ويُلغى الدفع. حيث تصغّر النافذة فعلاً (ويندوز، متصفح) الفرق صفر فلا تغيير */
+    function _kbFit(innerH, vvH) {
+      const app = document.getElementById('app');
+      if (!app) return false;
+      const covered = innerH - vvH > 80;
+      app.style.height = covered ? Math.round(vvH) + 'px' : '';
+      if (covered) { try { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch (e) { } }
+      return covered;
+    }
+    (function () {
+      const vv = window.visualViewport;
+      if (!vv) return;
+      let raf = 0;
+      const fit = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => _kbFit(window.innerHeight, vv.height)); };
+      vv.addEventListener('resize', fit);
+      vv.addEventListener('scroll', fit);
+    })();
+    /* بحث جديد يبدأ من أعلى النتائج — كان موضع التمرير السابق يُبقي القائمة القصيرة خارج النظر */
+    let _lastSearchKey = '';
+
     function renderNotes() {
       const fM = FP.main || '';
       const fS = FP.sub || '';
@@ -6365,6 +6388,8 @@
       const hasFilter = !!(fM || fS || fSc || fTx || fN || fSt || fD);
       const statsEl = document.getElementById('stats');
       const resEl = document.getElementById('results');
+      const _sk = fTx + '\u0000' + fN;
+      if (_sk !== _lastSearchKey) { _lastSearchKey = _sk; if (resEl) resEl.scrollTop = 0; }
 
       let notes = DB.get();
       if (!hasFilter && _curSort === 'default') {
