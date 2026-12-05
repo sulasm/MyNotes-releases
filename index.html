@@ -11,11 +11,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.59.1">
+  <meta name="app-version" content="1.60.0">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
-  <meta name="app-min-native-android" content="1.58.0">
+  <meta name="app-min-native-android" content="1.60.0">
   <meta name="app-min-native-windows" content="1.55.0">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -8489,6 +8489,12 @@
       DB.get().forEach(n => { if (_remActive(n)) act[String(n.id)] = String(n.dG); });
       if (_remActiveIds && typeof (/** @type {any} */ (fsb)).dismissReminder === 'function') {
         Object.keys(_remActiveIds).forEach(id => { if (act[id] !== _remActiveIds[id]) { try { /** @type {any} */ (fsb).dismissReminder(id); } catch (e) { } } });
+      }
+      /* 1.60.0: إشعارات التذكير مثبَّتة وتُعاد بعد الإقلاع — أول مزامنة بعد التحميل تُبلغ المثبّت بالمهام
+         غير النشطة (أُنجزت أو أُجّلت والتطبيق مغلق، أو على جهاز آخر) فيُزيل إشعاراتها */
+      if (!_remActiveIds && typeof (/** @type {any} */ (fsb)).pruneReminderNotes === 'function') {
+        const gone = DB.get().filter(n => n && n.id != null && !act[String(n.id)]).map(n => String(n.id));
+        if (gone.length) { try { /** @type {any} */ (fsb).pruneReminderNotes(JSON.stringify(gone)); } catch (e) { } }
       }
       _remActiveIds = act;
     }
