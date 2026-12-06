@@ -11,11 +11,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.61.0">
+  <meta name="app-version" content="1.62.0">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
-  <meta name="app-min-native-android" content="1.61.0">
+  <meta name="app-min-native-android" content="1.62.0">
   <meta name="app-min-native-windows" content="1.55.0">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2279,6 +2279,13 @@
             <button class="sm-btn" onclick="requestExactAlarmPerm()" style="margin-top:6px;">⏰ تفعيل التنبيه الدقيق</button>
           </div>
         </div>
+        <!-- قسم إعادة توجيه الرسائل (1.62.0) — أندرويد فقط: الإعداد في نافذة أصلية خلف قفل الجهاز -->
+        <div class="section" id="smsfw-sec" style="display:none;">
+          <div class="sec-t">📩 إعادة توجيه الرسائل</div>
+          <div style="font-size:12px;color:var(--text-m);padding:4px 0 8px;">تُعاد رسائل الجهات الخدمية التي تختارها (البنك، الاتصالات…) إلى رقم تحدده. الإعداد محمي بقفل جهازك، ولا تستطيع واجهة التطبيق قراءة الرسائل.</div>
+          <div id="smsfw-status" style="font-size:12px;color:var(--text-m);padding:0 0 8px;"></div>
+          <button class="sm-btn" onclick="openSmsForward()">🔒 فتح الإعداد</button>
+        </div>
       </div>
 
       <!-- ══ صفحة الملاحظات ══ -->
@@ -2840,6 +2847,7 @@
       }
       const _rh = /** @type {HTMLInputElement|null} */ (document.getElementById('remind-time')); if (_rh) _rh.value = _remFmtTime(_remindMin());
       if (typeof _reflectExactAlarm === 'function') _reflectExactAlarm();
+      if (typeof _reflectSmsFw === 'function') _reflectSmsFw();
       if (typeof _remMissedReflect === 'function') _remMissedReflect();
       if (typeof renderWxCfg === 'function') renderWxCfg();
       if (typeof _reflectMapsKey === 'function') _reflectMapsKey();
@@ -8705,7 +8713,28 @@
       }
     });
 
-      /* ══════════════════════════════════════════════════════════════════
+  
+    /* ══ إعادة توجيه الرسائل (1.62.0) — أندرويد فقط. الواجهة لا تملك إلا فتح النافذة الأصلية (خلف قفل الجهاز)
+       وقراءة حالة مختصرة: مفعّل؟ عدد الجهات، الرقم مخفياً، وعدد ما أُعيد اليوم — لا نص رسالة ولا تغيير إعداد ══ */
+    function _reflectSmsFw() {
+      const sec = document.getElementById('smsfw-sec');
+      if (!sec) return;
+      const fsb = /** @type {any} */ (window.AndroidFS);
+      const can = !!fsb && typeof fsb.openSmsForward === 'function';
+      sec.style.display = can ? '' : 'none';
+      if (!can) return;
+      const el = document.getElementById('smsfw-status');
+      if (!el) return;
+      /** @type {any} */ let st = {};
+      try { st = JSON.parse(typeof fsb.smsForwardStatus === 'function' ? fsb.smsForwardStatus() || '{}' : '{}') || {}; } catch (e) { st = {}; }
+      if (st.on) el.textContent = '● مفعّل — ' + (+st.senders || 0) + ' جهة ← ' + String(st.to || '') + (st.day ? ' · أُعيد ' + st.day + ' خلال 24 ساعة' : '');
+      else el.textContent = '○ متوقف' + (st.perms === false ? ' — يحتاج إذن الرسائل عند التفعيل' : '');
+    }
+    function openSmsForward() {
+      try { const fsb = /** @type {any} */ (window.AndroidFS); if (fsb && typeof fsb.openSmsForward === 'function') fsb.openSmsForward(); } catch (e) { }
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { try { _reflectSmsFw(); } catch (e) { } } });
+    /* ══════════════════════════════════════════════════════════════════
        المزامنة المباشرة على الشبكة المحلية (تجريبي) — بديل GoodSync مضمّن
        ─────────────────────────────────────────────────────────────────
        جهازان على نفس الواي فاي يتبادلان ملف الملاحظات والمرفقات (صور/فيديو)
