@@ -11,11 +11,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.60.0">
+  <meta name="app-version" content="1.61.0">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
-  <meta name="app-min-native-android" content="1.60.0">
+  <meta name="app-min-native-android" content="1.61.0">
   <meta name="app-min-native-windows" content="1.55.0">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -8272,9 +8272,10 @@
         .sort((a, b) => _remDueAt(a, mins) - _remDueAt(b, mins));
     }
     /** ينقل المهام المختارة (ما زالت نشطة) إلى الموعد at (ملّي ثانية، قادم). @returns {number} عدد ما نُقل */
-    function _remReschedule(ids, at) {
+    /** @param {boolean} [past] 1.61.0: نقل من الإشعار حلّ موعده قبل فتح التطبيق — يُطبَّق كما اختاره المستخدم */
+    function _remReschedule(ids, at, past) {
       const d = new Date(at);
-      if (!(at > Date.now()) || isNaN(d.getTime())) return 0;
+      if (!(at > 0) || (!past && !(at > Date.now())) || isNaN(d.getTime())) return 0;
       const dG = H.fmtG(d), dH = H.fmtH(H.toH(d)), rt = _remFmtTime(d.getHours() * 60 + d.getMinutes());
       const pick = new Set((Array.isArray(ids) ? ids : []).map(String));
       const notes = DB.get(); let c = 0;
@@ -8409,6 +8410,27 @@
       if (!fsb || !_notesLoaded) return;
       /* 1.57.0: ملاحظة سريعة بتذكير نُبّه إليها قبل فتح المنظم — تُستورد أولاً كي يجد «تم» والنقر مهمتها */
       try { if (typeof _importQuickNotes === 'function') _importQuickNotes(); } catch (e) { }
+      /* 1.61.0: «🌅 غداً» و«📅 تعديل التاريخ» من الإشعار: يصير تاريخ المهمة ووقتها الموعد الجديد (قبل «تم» — مهمة نُقلت ثم
+         أُنجزت من إشعارها الجديد تُنقل أولاً ثم تُنجز). ثم يُزال تنبيه النقل الأصلي فتجدولها الصفحة وحدها، ولا يُعدّ
+         تغيّر تاريخها تأجيلاً يمحو إشعارها المعروض */
+      try {
+        if (typeof fsb.takeReminderMoves === 'function') {
+          const mv = JSON.parse(fsb.takeReminderMoves() || '[]');
+          if (Array.isArray(mv) && mv.length) {
+            let c = 0;
+            mv.forEach(e => {
+              if (!e || e.id == null || !(+e.at > 0)) return;
+              const id = String(e.id);
+              if (!_remReschedule([id], +e.at, true)) return;
+              c++;
+              try { if (typeof fsb.clearReminderSnooze === 'function') fsb.clearReminderSnooze(id); } catch (x) { }
+              const n = DB.get().find(x => String(x.id) === id);
+              if (_remActiveIds && n) _remActiveIds[id] = String(n.dG);
+            });
+            if (c) showFb('📅 نُقل موعد ' + c + ' من الإشعار');
+          }
+        }
+      } catch (e) { }
       try {
         if (typeof fsb.takeReminderDone === 'function') {
           const ids = JSON.parse(fsb.takeReminderDone() || '[]');
