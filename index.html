@@ -11,11 +11,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.64.0">
+  <meta name="app-version" content="1.64.1">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
-  <meta name="app-min-native-android" content="1.64.0">
+  <meta name="app-min-native-android" content="1.64.1">
   <meta name="app-min-native-windows" content="1.64.0">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2721,11 +2721,11 @@
        يعيد المحذوف كاملاً عند الدمج. الشاهد يسجّل مسار المحذوف
        (رئيسية␁فرعية␁ثانوية) مع ختمه فيُشطَب من أي شجرة واردة مهما كان ختمها،
        وإعادة الإضافة الصريحة تكتب سجل «إحياء» أحدث يعادله. السجلات تنتقل في
-       الملف (catsDel) وتتّحد عند الدمج بالأحدث لكل مسار، وتنتهي بعد ١٨٠ يوماً. */
+       الملف (catsDel) وتتّحد عند الدمج بالأحدث لكل مسار، وتنتهي بعد ٥ سنوات (١٫٦٤٫١، كانت ١٨٠ يوماً). */
     /*@@merge-core@@*/
     const CATS_DEL_SEP = '\u0001';
     /* 1.63.1: داخل المقطع — كان خارجه فيرمي الدمج الخلفي (lan-merge.html) ReferenceError عند وجود أي شاهد حذف فئة */
-    const CATS_DEL_TTL = 180 * 24 * 3600 * 1000;
+    const CATS_DEL_TTL = 5 * 365 * 24 * 3600 * 1000;
     /*@@/merge-core@@*/
     let _catsDel = [];
     try { _catsDel = _validCatsDel(JSON.parse(localStorage.getItem('notes_cats_del_v1') || '[]')); } catch (e) { }
@@ -2794,10 +2794,10 @@
        الدمج بالمعرّف وحده كان اتحاداً: مكان حُذف على جهاز يبقى عند الآخر، فيعيد
        كتابته في الملف ويعود إلى الجهاز الأول. الشاهد {id, at} يُسجَّل عند الحذف
        وينتقل في الملف (placesDel) ويتّحد بالأحدث لكل معرّف؛ كل مكان ختمه ts أقدم
-       من شاهده يُشطَب. مكان عُدّل بعد لحظة الحذف يبقى (الأحدث يفوز). مدته ١٨٠ يوماً. */
+       من شاهده يُشطَب. مكان عُدّل بعد لحظة الحذف يبقى (الأحدث يفوز). مدته ٥ سنوات (١٫٦٤٫١، كانت ١٨٠ يوماً). */
     const PLACES_DEL_LS = 'map_places_del_v1';
     /*@@merge-core@@*/
-    const PLACES_DEL_TTL = 180 * 24 * 3600 * 1000;
+    const PLACES_DEL_TTL = 5 * 365 * 24 * 3600 * 1000;
     /*@@/merge-core@@*/
     /*@@merge-core@@*/
     function _validPlacesDel(a) {
