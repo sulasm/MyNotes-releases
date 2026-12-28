@@ -6,17 +6,18 @@
   <!-- سياسة أمان المحتوى: تسري على هذه الصفحة وعلى التطبيقات المضمّنة (إطارات srcdoc ترثها).
        السكربتات مضمّنة كلها ('unsafe-inline' لازم)، فالحماية هنا في حصر المصادر الخارجية:
        لا سكربت ولا اتصال إلا بالمضيفات المسمّاة — الطقس (open-meteo، met.no)، قناة التحديث
-       (raw.githubusercontent.com)، خطوط جوجل، وخرائط جوجل (قائمتها ومنها 'unsafe-eval' كما
-       تتطلب مكتبتها). مضيف جديد يُجلب منه ⇐ يُضاف هنا، وإلا حُجب وظهر تنبيه «حُجب مورد». -->
+       (raw.githubusercontent.com)، وخرائط جوجل (قائمتها ومنها 'unsafe-eval' كما تتطلب مكتبتها،
+       ومنها fonts.googleapis.com و fonts.gstatic.com: مكتبة الخرائط نفسها تحمّل خطها منهما — وهما لها
+       وحدها منذ 1.64.2، فلا شيء من كود التطبيق يجلب خطاً من الشبكة). مضيف جديد يُجلب منه ⇐ يُضاف هنا، وإلا حُجب وظهر تنبيه «حُجب مورد». -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.64.1">
+  <meta name="app-version" content="1.64.2">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
-  <meta name="app-min-native-android" content="1.64.1">
-  <meta name="app-min-native-windows" content="1.64.0">
+  <meta name="app-min-native-android" content="1.64.2">
+  <meta name="app-min-native-windows" content="1.64.2">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>المنظم</title>
@@ -11805,10 +11806,10 @@ load();
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>حاسبة التمويل الذكية</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+/* الخطوط (1.64.2): لا خط يُجلب من الشبكة — كانت الحاسبة تحمّل خطَّيها من خطوط جوجل عند كل فتح (طلب لطرف ثالث).
+   تضمينهما محلياً يزيد الملف نحو 415 ك.ب (عشر ملفات woff2)، فاعتُمدت خطوط النظام؛ والخطّان إن كانا مثبَّتين
+   على الجهاز يُستعملان كما كانا. */
 :root{
   --bg:#0c1116; --bg2:#10171f; --card:#141d27; --card2:#1a2530;
   --line:#243240; --line2:#2e4052;
@@ -11820,7 +11821,7 @@ load();
   --r:16px; --r2:12px;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",sans-serif;font-size:15px;line-height:1.6}
+html,body{background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:15px;line-height:1.6}
 body{
   background:
     radial-gradient(1100px 500px at 100% -5%, rgba(224,177,78,.10), transparent 60%),
@@ -11829,7 +11830,7 @@ body{
   min-height:100vh;padding:0 0 60px;
 }
 .wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 16px}
-h1,h2,h3{font-family:"Readex Pro",sans-serif}
+h1,h2,h3{font-family:"Readex Pro",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
 .num{font-variant-numeric:tabular-nums;letter-spacing:.2px}
 
 /* header */
@@ -11884,7 +11885,7 @@ input::placeholder{color:#46586a}
 .kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .kpi .k{background:var(--bg);border:1px solid var(--line);border-radius:var(--r2);padding:12px 13px}
 .kpi .k .lbl{font-size:11px;color:var(--mut);margin-bottom:4px}
-.kpi .k .val{font-size:20px;font-weight:600;font-family:"Readex Pro";font-variant-numeric:tabular-nums}
+.kpi .k .val{font-size:20px;font-weight:600;font-family:"Readex Pro",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-variant-numeric:tabular-nums}
 .kpi .k.big{grid-column:1/-1;background:linear-gradient(120deg,var(--gold-soft),var(--bg))}
 .kpi .k.big .val{color:var(--gold);font-size:24px}
 .kpi .k .val small{font-size:12px;color:var(--mut);font-weight:400}
@@ -13059,6 +13060,9 @@ var placeMks=[], noteMks=[];
 var pickMode=false, editingPlaceId=null;
 var COLORS=['#ef4444','#f59e0b','#22c55e','#3b82f6','#a855f7','#14b8a6'];
 var _selColor=COLORS[0];
+/* لون المكان يأتي من بيانات محفوظة (ملف مستورد، جهاز آخر) ويُلصق في خاصية style: يُقبل اللون الست عشري وحده
+   (‎#rgb‎ إلى ‎#rrggbbaa‎) وما عداه يُعرض باللون الافتراضي — القيمة المحفوظة لا تُعدَّل */
+function _safeColor(c){ c=String(c==null?'':c); return /^#[0-9a-fA-F]{3,8}$/.test(c)?c:COLORS[0]; }
 
 /* سمة فاتحة إن كانت الصفحة الأم كذلك */
 try { if (window.parent.document.documentElement.getAttribute('data-theme')==='light') document.body.className='light'; } catch(e){}
@@ -13162,7 +13166,7 @@ function pinIcon(color){
    وتقريب بعيد تُدمج المتقاربة (خلية ~60 بكسل) في دائرة عدّ تُقرّب عند النقر */
 var CLUSTER_MIN=30, CLUSTER_MAX_Z=15, _lastClusterZ=null;
 function _placeMarker(p){
-  var mk=new google.maps.Marker({map:map,position:{lat:+p.lat,lng:+p.lng},title:p.name||'',icon:pinIcon(p.color||COLORS[0])});
+  var mk=new google.maps.Marker({map:map,position:{lat:+p.lat,lng:+p.lng},title:p.name||'',icon:pinIcon(_safeColor(p.color))});
   mk.addListener('click',function(){ showPlaceSheet(p.id); });
   return mk;
 }
@@ -13206,7 +13210,7 @@ function showPlaceSheet(id){
   var p=(B?B.getPlaces():[]).find(function(x){ return String(x.id)===String(id); });
   if(!p) return;
   openSheet(html`
-    <h3><span class="dot" style=${'display:inline-block;background:'+(p.color||COLORS[0])}/> ${p.name||'مكان'}</h3>
+    <h3><span class="dot" style=${'display:inline-block;background:'+_safeColor(p.color)}/> ${p.name||'مكان'}</h3>
     ${p.desc?html`<div class="mut">${p.desc}</div>`:null}
     <div class="mut" dir="ltr" style="text-align:end">${(+p.lat).toFixed(5)+', '+(+p.lng).toFixed(5)}</div>
     <div class="rowb">
@@ -13220,7 +13224,7 @@ function showPlaceSheet(id){
 function openPlaceForm(id,lat,lng,nm){
   var p=id?(B?B.getPlaces():[]).find(function(x){ return String(x.id)===String(id); }):null;
   editingPlaceId=id||null;
-  _selColor=(p&&p.color)||COLORS[0];
+  _selColor=_safeColor(p&&p.color);
   window._fLat=p?+p.lat:+lat; window._fLng=p?+p.lng:+lng;
   openSheet(html`
     <h3>${p?'✏️ تعديل المكان':'📍 إضافة مكان جديد'}</h3>
@@ -13305,7 +13309,7 @@ function renderDrawer(){
     ${!places.length?html`<div class="empty">لا أماكن بعد — اضغط على الخريطة لإضافة مكانك الأول</div>`:null}
     ${places.map(function(p){
       return html`<div class="prow" key=${String(p.id)} onClick=${function(){ gotoPlace(String(p.id)); }}>
-        <span class="dot" style=${'background:'+(p.color||COLORS[0])}/>
+        <span class="dot" style=${'background:'+_safeColor(p.color)}/>
         <div style="flex:1;min-width:0"><div class="nm">${p.name||'مكان'}</div>
           ${p.desc?html`<div class="sb">${p.desc}</div>`:null}</div>
         <span style="color:var(--mut)">›</span></div>`;
