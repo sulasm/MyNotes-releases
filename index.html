@@ -12,12 +12,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.64.2">
+  <meta name="app-version" content="1.65.0">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
-  <meta name="app-min-native-android" content="1.64.2">
-  <meta name="app-min-native-windows" content="1.64.2">
+  <meta name="app-min-native-android" content="1.65.0">
+  <meta name="app-min-native-windows" content="1.65.0">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>المنظم</title>
@@ -3143,6 +3143,26 @@
         .then(j => (j && typeof j === 'object' ? j : null), () => null)
         .finally(() => { if (timer) clearTimeout(timer); });
     }
+    /* 1.65.0 — مستودع النشر الخاص: التطبيق المبني يحمل رمز قراءة في طبقته الأصلية وحدها. الصفحة لا تحمله ولا تراه
+       (هذا الملف يُنشر نصاً)، فتطلب البيان من الطبقة الأصلية (fetchUpdateManifest: 'ui' أو 'apk') وهي تجلبه موثَّقاً.
+       null إن غاب الجسر (تطبيق مثبّت أقدم) أو لم يُضمَّن رمز أو فشل الجلب — فيُجلب من العنوان العام كما قبل 1.65.0 */
+    function _updNativeJson(kind) {
+      const fsb = /** @type {any} */ (window.AndroidFS);
+      if (!fsb || typeof fsb.fetchUpdateManifest !== 'function') return Promise.resolve(null);
+      return new Promise(resolve => {
+        let done = false;
+        const timer = setTimeout(() => fin(null), 20000);   /* رد لم يصل */
+        const fin = (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
+        const cb = '_updManCb_' + kind;
+        /** @type {any} */ (window)[cb] = (res, err) => {
+          let j = null;
+          if (!err && res) { try { j = JSON.parse(String(res)); } catch (e) { j = null; } }
+          fin(j && typeof j === 'object' ? j : null);
+        };
+        try { fsb.fetchUpdateManifest(kind, 'window.' + cb); } catch (e) { fin(null); }
+      });
+    }
+    function _updManifest(kind, url) { return _updNativeJson(kind).then(j => j || _updFetchJson(url)); }
     function _updWaitGet() {
       try { const o = JSON.parse(localStorage.getItem(_UPD_WAIT_KEY) || 'null'); return o && typeof o === 'object' ? o : null; }
       catch (e) { return null; }
@@ -3275,7 +3295,7 @@
       }
 
       let have = ''; try { have = String(fsb.getAppVersion() || ''); } catch (e) { }
-      const [ui, apk] = await Promise.all([_updFetchJson(_UI_MANIFEST), _updFetchJson(_APK_MANIFEST)]);
+      const [ui, apk] = await Promise.all([_updManifest('ui', _UI_MANIFEST), _updManifest('apk', _APK_MANIFEST)]);
       const lm = document.querySelector('meta[name="app-min-native-android"]');
       const wait = _updWaitGet();
       const d = _updDecide({ have, local: _getLocalHash(), localNeed: lm ? lm.getAttribute('content') || '' : '', ui, apk, wait, now: Date.now() });
