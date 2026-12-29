@@ -1,7 +1,7 @@
 {
-  "version": "1.65.0",
+  "version": "1.65.1",
   "minNative": {
-    "android": "1.65.0",
-    "windows": "1.65.0"
+    "android": "1.65.1",
+    "windows": "1.65.1"
   }
 }
