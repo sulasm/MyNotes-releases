@@ -12,12 +12,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.open-meteo.com https://ensemble-api.open-meteo.com https://api.met.no https://raw.githubusercontent.com https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.ggpht.com https://*.googleusercontent.com; frame-src 'self' data: blob: https://*.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <meta name="theme-color" content="#667eea">
-  <meta name="app-version" content="1.65.2">
+  <meta name="app-version" content="1.66.0">
   <!-- أدنى إصدار من التطبيق المثبّت (APK / مثبّت ويندوز) تحتاجه هذه الواجهة: الواجهة تتحدث تلقائياً
        والتطبيق المثبّت لا، فإن كان المثبّت أقدم من هذا عرضت الواجهة شريط «تحديث التطبيق مطلوب».
        يضبطهما scripts/bump-version.js آلياً عند تغيّر كود الطبقة الأصلية، ويفرضهما فحص CI. -->
-  <meta name="app-min-native-android" content="1.65.1">
-  <meta name="app-min-native-windows" content="1.65.2">
+  <meta name="app-min-native-android" content="1.66.0">
+  <meta name="app-min-native-windows" content="1.65.4">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>المنظم</title>
@@ -9041,8 +9041,9 @@
       if (_lanNativeStale()) return 'التطبيق المثبّت على هذا الجهاز قديم — حدّثه أولاً (التفاصيل أعلاه)';
       if (/pair-40[14]/.test(m)) return 'التطبيق المثبّت على الجهاز الآخر قديم (لا واجهته) — حدّثه ثم أعد المحاولة';
       if (/cleartext/i.test(m)) return 'تطبيق أندرويد المثبّت قديم ويمنع الاتصال المحلي — حدّث التطبيق (APK) ثم أعد المحاولة';
-      /* مهلة انقضت ليست «تعذّر وصول»: الجهاز متصل لكنه مشغول (يسرد مجلداً كبيراً) */
-      if (/^timeout$|timed out|SocketTimeout/i.test(m)) return 'انتهت مهلة الانتظار — الجهاز الآخر متصل لكنه مشغول أو المجلد كبير جداً؛ تُعاد المحاولة في الدورة التالية';
+      /* مهلة انقضت: لم يصل ردّ في وقته. 1.65.4: النص كان يجزم «الجهاز متصل لكنه مشغول أو المجلد كبير» — والمهلة تنقضي
+         كذلك وجهاز أندرويد نائم (شاشته مطفأة) أو خارج الشبكة (لا رفض صريح)، فلا يُجزم بما لم يثبت */
+      if (/^timeout$|timed out|SocketTimeout/i.test(m)) return 'انتهت مهلة الانتظار دون ردّ من الجهاز الآخر — قد يكون نائماً (شاشته مطفأة) أو مشغولاً بسرد مجلد كبير؛ افتح التطبيق عليه، وتُعاد المحاولة تلقائياً في الدورة التالية';
       if (/ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|failed to connect|unreachable/i.test(m)) return 'تعذّر الوصول للجهاز الآخر — تأكد أن الجهازين على الشبكة نفسها وأن العنوان والمنفذ كما يظهران عنده';
       if (/pair-403/.test(m)) return 'الرمز خاطئ أو انتهت صلاحيته — أظهر رمزاً جديداً';
       /* 1.54.0: الجهاز الآخر لا يقبل الإقران القديم (كان يكشف الرمز لمن يجرّب احتمالاته) */
@@ -10041,6 +10042,10 @@
       try {
         var o = JSON.parse(await _lanCall('httpJson', [base + '/xfolders', token]) || '{}');
         peerNames = Array.isArray(o.folders) ? o.folders.map(String) : [];
+        /* 1.65.4: الجهاز أجاب — يُمحى خطأ سؤال سابق الآن. كان لا يُمحى إلا بعد انتهاء مزامنة كل المجلدات (قد تطول
+           ساعات) فتبقى «تعذّر سؤال الجهاز» ظاهرة والمزامنة معه جارية */
+        _lanPeerPatch(peerId, { xFolders: peerNames, xOld: false, xErr: '', xAt: Date.now() });
+        setTimeout(_lanRenderStatus, 0);
       } catch (e) {
         _lanPeerPatch(peerId, { xFolders: null, xOld: /HTTP_404/.test(String(e && e.message)) });
         return tot;
@@ -10064,9 +10069,14 @@
     /* يجلب أسماء مجلدات كل جهاز مقترن فوراً (دون مزامنة كاملة) — كانت لا تُعرف إلا بعد دورة المزامنة
        التالية، فمجلد أُضيف على جهاز لا يظهر على الآخر عند فتح الإعدادات. مرة كل ١٥ ثانية على الأكثر. */
     var _lanXPeerAt = 0, _lanXPeerBusy = false;
+    var LANX_ASK_GAP = 2000;          /* الفاصل قبل المحاولة الثانية لسؤال جهاز لم يردّ */
     async function _lanXRefreshPeer(force) {
       var s = LS.get();
       if (!_lanXAvailable() || !s.enabled || _lanXPeerBusy) return false;
+      /* 1.65.4: مزامنة جارية تسأل الأجهزة بنفسها (_lanXSyncAll). وعلى أندرويد نداءات الشبكة للجسر متسلسلة على خيط
+         واحد (Execs.lan): سؤال يُرسل أثناء تنزيل ملف أو انتظار بيان مجلد ينتظر خلفه حتى تنقضي مهلته، فيظهر
+         «تعذّر سؤال الجهاز» والمزامنة معه تعمل */
+      if (_lanBusy) return false;
       _lanAbsorbSeen();
       var peers = _lanPeers();
       if (!peers.length) return false;
@@ -10075,14 +10085,24 @@
       try {
         for (var i = 0; i < peers.length; i++) {
           var p = peers[i];
-          try {
-            var o = JSON.parse(await _lanCall('httpJson', [_lanBase(p.ip, p.port) + '/xfolders', p.token], 15000) || '{}');
-            _lanPeerPatch(p.id, { xFolders: Array.isArray(o.folders) ? o.folders.map(String) : [], xOld: false, xErr: '', xAt: Date.now() });
-          } catch (e) {
-            var m = String((e && e.message) || 'error');
-            if (/HTTP_404/.test(m)) _lanPeerPatch(p.id, { xOld: true, xErr: '' });
-            else _lanPeerPatch(p.id, { xErr: m.slice(0, 60) });
+          var url = _lanBase(p.ip, p.port) + '/xfolders', m = '';
+          /* 1.65.4: محاولتان، والمهلة مهلة الطبقة الأصلية (كانت ١٥ ثانية في الصفحة، أقصر من مهلة الاتصال الأصلية:
+             تنقضي قبل أن يُعرف السبب الحقيقي فيُعرض «مهلة» لجهاز لا يُوصَل إليه أصلاً). جهاز نائم قد توقظه
+             المحاولة الأولى فيجيب الثانية. بدأت مزامنة في الأثناء ⇒ يُترك السؤال لها */
+          for (var k = 0; k < 2; k++) {
+            if (k) { await new Promise(function (r) { setTimeout(r, LANX_ASK_GAP); }); if (_lanBusy) { m = ''; break; } }
+            try {
+              var o = JSON.parse(await _lanCall('httpJson', [url, p.token]) || '{}');
+              _lanPeerPatch(p.id, { xFolders: Array.isArray(o.folders) ? o.folders.map(String) : [], xOld: false, xErr: '', xAt: Date.now() });
+              m = ''; break;
+            } catch (e) {
+              m = String((e && e.message) || 'error');
+              if (!_lanNetErr(m) || _lanBusy) break;      /* رفض صريح من الجهاز لا تغيّره إعادة */
+            }
           }
+          if (_lanBusy) m = '';
+          if (/HTTP_404/.test(m)) _lanPeerPatch(p.id, { xOld: true, xErr: '' });
+          else if (m) _lanPeerPatch(p.id, { xErr: m.slice(0, 60) });
         }
       } finally { _lanXPeerBusy = false; }
       setTimeout(_lanRenderStatus, 0);
